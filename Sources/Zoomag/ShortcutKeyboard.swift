@@ -1,3 +1,4 @@
+import AppKit
 import Carbon
 import LoupeCore
 
@@ -40,7 +41,14 @@ struct ShortcutKeyboard {
 		codes = result
 	}
 
-	var keys: [String] {
-		codes.keys.sorted { LoupeShortcut.keyLabel($0).localizedStandardCompare(LoupeShortcut.keyLabel($1)) == .orderedAscending }
+	func shortcut(for event: NSEvent) -> LoupeShortcut? {
+		guard let key = codes.first(where: { $0.value == UInt32(event.keyCode) })?.key else { return nil }
+		let flags = event.modifierFlags
+		var modifiers: LoupeShortcut.Modifiers = []
+		if flags.contains(.control) { modifiers.insert(.control) }
+		if flags.contains(.option) { modifiers.insert(.option) }
+		if flags.contains(.shift) { modifiers.insert(.shift) }
+		if flags.contains(.command) { modifiers.insert(.command) }
+		return LoupeShortcut(key: key, modifiers: modifiers)
 	}
 }

@@ -5,8 +5,7 @@ import ServiceManagement
 struct SettingsView: View {
 	@ObservedObject var app: AppDelegate
 	@ObservedObject var preferences: LoupePreferences
-
-	@State private var editingShortcut = false
+	@ObservedObject var recorder: ShortcutRecorder
 
 	var body: some View {
 		Form {
@@ -22,11 +21,14 @@ struct SettingsView: View {
 					}
 				}
 				LabeledContent("Show or hide loupe") {
-					Button(app.activeShortcut?.label ?? "Set Shortcut…") { editingShortcut = true }
+					Button(recorder.prompt ?? app.activeShortcut?.label ?? "Set Shortcut…") { app.recordShortcut() }
 						.accessibilityLabel("Change show or hide loupe shortcut")
-						.popover(isPresented: $editingShortcut) {
-							ShortcutEditor(app: app, value: preferences.shortcut)
-						}
+						.help("Click and press a shortcut. Press Escape to cancel.")
+				}
+				if let error = recorder.error {
+					Text(error).font(.callout)
+				} else if recorder.isRecording {
+					Text("Press Escape to cancel.").font(.callout)
 				}
 				if let problem = app.shortcutProblem {
 					Text(problem)

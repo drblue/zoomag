@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 	private let preferences = LoupePreferences()
 	private lazy var loupe = Loupe(preferences: preferences)
 	private let shortcut = GlobalShortcut()
+	let recorder = ShortcutRecorder()
 	private var statusItem: NSStatusItem?
 	private var settingsWindow: NSWindow?
 
@@ -30,7 +31,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 		menu.delegate = self
 		statusItem.menu = menu
 
-		shortcut.toggle = { [weak self] in self?.toggleLoupe() }
+		shortcut.toggle = { [weak self] in
+			guard let self else { return }
+			// Carbon delivers the currently registered combination before AppKit.
+			if recorder.isRecording { recorder.cancel() } else { toggleLoupe() }
+		}
 		loupe.reportError = { [weak self] error in
 			self?.showCaptureProblem(error.localizedDescription)
 		}
@@ -43,12 +48,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 	func applicationDidChangeScreenParameters(_ notification: Notification) { loupe.displayConfigurationChanged() }
 	func applicationDidBecomeActive(_ notification: Notification) { loginStatus = SMAppService.mainApp.status }
 	func applicationWillTerminate(_ notification: Notification) {
+		recorder.cancel()
 		loupe.hide()
 		DistributedNotificationCenter.default().removeObserver(self)
 		shortcut.unregister()
 	}
 
 	@objc private func keyboardDidChange(_ notification: Notification) {
+		recorder.cancel()
 		keyboard = ShortcutKeyboard()
 		registerShortcut()
 	}
@@ -61,6 +68,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 			activeShortcut = nil
 			statusItem?.button?.toolTip = "Zoomag"
 		}
+	}
+
+	func recordShortcut() {
+		guard let settingsWindow else { return }
+		recorder.begin(in: settingsWindow, keyboard: keyboard, save: saveShortcut)
 	}
 
 	func saveShortcut(_ value: LoupeShortcut) -> String? {
@@ -165,7 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 
 	@objc private func showSettings() {
 		if settingsWindow == nil {
-			let content = NSHostingController(rootView: SettingsView(app: self, preferences: preferences))
+			let content = NSHostingController(rootView: SettingsView(app: self, preferences: preferences, recorder: recorder))
 			content.sizingOptions = [.preferredContentSize]
 			let window = NSWindow(contentViewController: content)
 			window.styleMask = [.titled, .closable]
