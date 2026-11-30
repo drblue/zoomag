@@ -18,9 +18,31 @@ independently of the checkout and can be copied to another compatible Apple
 Silicon Mac. The build targets macOS 14 or later. The teaching setup targets
 macOS 27.2.1.
 
-The build uses ad hoc signing by default. To use an existing signing identity,
-set `SIGN_IDENTITY` when running the build script. macOS may request screen
-capture permission again after an ad hoc rebuild.
+The script compiles in release mode, bundles the Finder icon, signs and
+verifies the app, and writes `build/Zoomag-<version>-arm64.zip` for transfer.
+The default ad hoc signature is suitable for a local build. macOS may
+request screen capture permission again after an update.
+
+### Distribution outside the Mac App Store
+
+With a Developer ID Application certificate and its private key in your
+keychain, build with `SIGN_IDENTITY="Developer ID Application: …" ./scripts/build-app.sh`.
+The script enables the hardened runtime and requests a secure timestamp.
+For public distribution, submit the resulting archive using an existing
+notarytool keychain profile. Once Apple returns `Accepted`, staple the ticket
+to the app and recreate the zip from that stapled copy.
+
+```sh
+version=$(plutil -extract CFBundleShortVersionString raw build/Zoomag.app/Contents/Info.plist)
+archive="build/Zoomag-$version-arm64.zip"
+xcrun notarytool submit "$archive" --keychain-profile "$NOTARY_PROFILE" --wait
+# Continue after the submission is accepted.
+xcrun stapler staple build/Zoomag.app
+xcrun stapler validate build/Zoomag.app
+ditto -c -k --keepParent build/Zoomag.app "$archive"
+```
+
+See [Apple’s notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
 
 ## First lesson
 
