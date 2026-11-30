@@ -21,29 +21,17 @@ struct SettingsView: View {
 						Text("\(size) pt").tag(size)
 					}
 				}
-				LabeledContent("Show or hide loupe") {
-					Button(recorder.prompt ?? app.activeShortcut?.label ?? "Set Shortcut…") {
-						restoreError = nil
-						app.recordShortcut()
-					}
-						.accessibilityLabel("Change show or hide loupe shortcut")
-						.help("Click and press a shortcut. Press Escape to cancel.")
-						.contextMenu {
-							Button("Restore Default (⌥Z)") {
-								recorder.cancel()
-								restoreError = app.saveShortcut(.standard)
-							}
-						}
+				shortcutRow(.toggle)
+			}
+			Section("While the loupe is visible") {
+				ForEach(LoupeCommand.allCases.filter { $0 != .toggle }, id: \.self) { command in
+					shortcutRow(command)
 				}
-				if let error = recorder.error ?? restoreError {
-					Text(error).font(.callout)
-				} else if recorder.isRecording {
-					Text("Press Escape to cancel.").font(.callout)
-				}
-				if let problem = app.shortcutProblem {
-					Text(problem)
-					Button("Retry Shortcut") { app.registerShortcut() }
-				}
+			}
+			if let error = recorder.error ?? restoreError {
+				Text(error).font(.callout)
+			} else if recorder.isRecording {
+				Text("Press Escape to cancel.").font(.callout)
 			}
 			Section {
 				Toggle("Start at Login", isOn: Binding(
@@ -69,5 +57,29 @@ struct SettingsView: View {
 		.formStyle(.grouped)
 		.frame(width: 420)
 		.fixedSize(horizontal: false, vertical: true)
+	}
+
+	@ViewBuilder
+	private func shortcutRow(_ command: LoupeCommand) -> some View {
+		let value = preferences.shortcut(for: command)
+		let prompt = app.recordingCommand == command ? recorder.prompt : nil
+		LabeledContent(command.title) {
+			Button(prompt ?? value.label) {
+				restoreError = nil
+				app.recordShortcut(for: command)
+			}
+			.accessibilityLabel("Change shortcut for " + command.title)
+			.help("Click and press a shortcut. Press Escape to cancel.")
+			.contextMenu {
+				Button("Restore Default (" + command.defaultShortcut.label + ")") {
+					recorder.cancel()
+					restoreError = app.saveShortcut(command.defaultShortcut, for: command)
+				}
+			}
+		}
+		if let problem = app.shortcutProblems[command] {
+			Text(problem).font(.callout)
+			Button("Retry Shortcut") { app.registerShortcut() }
+		}
 	}
 }

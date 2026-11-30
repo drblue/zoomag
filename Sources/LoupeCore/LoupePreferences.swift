@@ -8,16 +8,41 @@ public final class LoupePreferences: ObservableObject {
 	@Published public var zoom: Double { didSet { store.set(zoom, forKey: "zoom") } }
 	@Published public var size: Int { didSet { store.set(size, forKey: "size") } }
 	public var shortcut: LoupeShortcut {
-		get {
-			guard let data = store.data(forKey: "shortcut"),
-				let value = try? JSONDecoder().decode(LoupeShortcut.self, from: data),
-				value.isValid else { return .standard }
-			return value
-		}
-		set {
-			if newValue.isValid { store.set(try? JSONEncoder().encode(newValue), forKey: "shortcut") }
+		get { shortcut(for: .toggle) }
+		set { setShortcut(newValue, for: .toggle) }
+	}
+
+	private func storageKey(for command: LoupeCommand) -> String {
+		command == .toggle ? "shortcut" : "shortcut." + command.rawValue
+	}
+
+	public func shortcut(for command: LoupeCommand) -> LoupeShortcut {
+		guard let data = store.data(forKey: storageKey(for: command)),
+			let value = try? JSONDecoder().decode(LoupeShortcut.self, from: data),
+			value.isValid else { return command.defaultShortcut }
+		return value
+	}
+
+	public func setShortcut(_ value: LoupeShortcut, for command: LoupeCommand) {
+		guard value.isValid, let data = try? JSONEncoder().encode(value) else { return }
+		objectWillChange.send()
+		store.set(data, forKey: storageKey(for: command))
+	}
+
+	public func adjust(_ command: LoupeCommand) {
+		switch command {
+		case .zoomIn, .zoomOut:
+			if let next = step(from: zoom, in: Self.zoomLevels, increasing: command == .zoomIn) { zoom = next }
+		case .grow, .shrink:
+			if let next = step(from: size, in: Self.sizes, increasing: command == .grow) { size = next }
+		case .toggle: break
 		}
 	}
+
+	private func step<T: Comparable>(from value: T, in levels: [T], increasing: Bool) -> T? {
+		increasing ? levels.first { $0 > value } : levels.last { $0 < value }
+	}
+
 	private let store: UserDefaults
 
 	public init(store: UserDefaults = .standard) {

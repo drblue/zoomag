@@ -6,11 +6,12 @@ final class GlobalShortcut {
 	private var registration: EventHotKeyRef?
 	private var handler: EventHandlerRef?
 	private static let signature: OSType = 0x5A4D4147 // ZMAG
-	private var generation: UInt32 = 0
+	private static var nextID: UInt32 = 0
+	private(set) var registrationID: UInt32 = 0
 	private var registeredCode: UInt32?
 	private var keyIsDown = false
 	private(set) var active: LoupeShortcut?
-	var toggle: (() -> Void)?
+	var onPress: (() -> Void)?
 
 	func register(_ shortcut: LoupeShortcut, code: UInt32) -> OSStatus {
 		if active == shortcut && code == registeredCode { return noErr }
@@ -27,13 +28,15 @@ final class GlobalShortcut {
 					return OSStatus(eventNotHandledErr)
 				}
 				let manager = Unmanaged<GlobalShortcut>.fromOpaque(context).takeUnretainedValue()
-				MainActor.assumeIsolated {
-					guard manager.active != nil, id.id == manager.generation else { return }
+				return MainActor.assumeIsolated {
+					guard manager.active != nil, id.id == manager.registrationID else {
+						return OSStatus(eventNotHandledErr)
+					}
 					let wasDown = manager.keyIsDown
 					manager.keyIsDown = GetEventKind(event) == UInt32(kEventHotKeyPressed)
-					if !wasDown && manager.keyIsDown { manager.toggle?() }
+					if !wasDown && manager.keyIsDown { manager.onPress?() }
+					return noErr
 				}
-				return noErr
 			}, events.count, events, Unmanaged.passUnretained(self).toOpaque(), &handler)
 			if status != noErr { return status }
 		}
@@ -45,7 +48,8 @@ final class GlobalShortcut {
 
 		// Acquire the replacement first. On conflict the current binding and
 		// its press/release state remain intact.
-		let next = generation &+ 1
+		Self.nextID &+= 1
+		let next = Self.nextID
 		var candidate: EventHotKeyRef?
 		let status = RegisterEventHotKey(code, UInt32(mask), EventHotKeyID(signature: Self.signature, id: next),
 			GetApplicationEventTarget(), UInt32(kEventHotKeyExclusive), &candidate)
@@ -54,7 +58,7 @@ final class GlobalShortcut {
 		registration = candidate
 		active = shortcut
 		registeredCode = code
-		generation = next
+		registrationID = next
 		keyIsDown = false
 		return noErr
 	}

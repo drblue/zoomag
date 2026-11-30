@@ -56,6 +56,12 @@ final class ShortcutRecorder: NSObject, ObservableObject {
 		pending = (event.keyCode, value)
 	}
 
+	func reject(_ message: String) {
+		error = message
+		prompt = "Try another…"
+		pending = nil
+	}
+
 	@objc func cancel() {
 		if let monitor { NSEvent.removeMonitor(monitor) }
 		monitor = nil

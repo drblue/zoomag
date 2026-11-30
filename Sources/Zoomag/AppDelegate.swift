@@ -8,14 +8,15 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, ObservableObject {
 	private let preferences = LoupePreferences()
 	private lazy var loupe = Loupe(preferences: preferences)
-	private let shortcut = GlobalShortcut()
+	private let shortcuts = Dictionary(uniqueKeysWithValues: LoupeCommand.allCases.map { ($0, GlobalShortcut()) })
+	private(set) var loupeVisible = false
+	private(set) var recordingCommand: LoupeCommand = .toggle
 	let recorder = ShortcutRecorder()
 	private var statusItem: NSStatusItem?
 	private var settingsWindow: NSWindow?
 
 	@Published private(set) var keyboard = ShortcutKeyboard()
-	@Published private(set) var activeShortcut: LoupeShortcut?
-	@Published private(set) var shortcutProblem: String?
+	@Published private(set) var shortcutProblems: [LoupeCommand: String] = [:]
 	@Published private(set) var captureProblem: String?
 	@Published private(set) var needsPermission = false
 	@Published private(set) var loginStatus = SMAppService.mainApp.status
@@ -31,18 +32,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 		menu.delegate = self
 		statusItem.menu = menu
 
-		shortcut.toggle = { [weak self] in
-			guard let self else { return }
-			// Carbon delivers the currently registered combination before AppKit.
-			if recorder.isRecording { recorder.cancel() } else { toggleLoupe() }
-		}
+		loupe.visibilityChanged = { [weak self] in self?.setLoupeVisible($0) }
 		loupe.reportError = { [weak self] error in
 			self?.showCaptureProblem(error.localizedDescription)
 		}
 		DistributedNotificationCenter.default().addObserver(self, selector: #selector(keyboardDidChange(_:)),
 			name: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil)
 		registerShortcut()
-		if shortcutProblem != nil { showSettings() }
+		if shortcutProblems[.toggle] != nil { showSettings() }
 	}
 
 	func applicationDidChangeScreenParameters(_ notification: Notification) { loupe.displayConfigurationChanged() }
@@ -51,47 +48,79 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 		recorder.cancel()
 		loupe.hide()
 		DistributedNotificationCenter.default().removeObserver(self)
-		shortcut.unregister()
+		for shortcut in shortcuts.values { shortcut.unregister() }
 	}
 
 	@objc private func keyboardDidChange(_ notification: Notification) {
 		recorder.cancel()
+		// Two logical shortcuts can swap physical keys when the layout changes.
+		for shortcut in shortcuts.values { shortcut.unregister() }
 		keyboard = ShortcutKeyboard()
 		registerShortcut()
 	}
 
-	func registerShortcut() {
-		shortcutProblem = activateShortcut(preferences.shortcut)
-		if shortcutProblem != nil {
-			// A layout change may leave the old physical key bound to a different character.
-			shortcut.unregister()
-			activeShortcut = nil
-			statusItem?.button?.toolTip = "Zoomag"
+	func setLoupeVisible(_ visible: Bool) {
+		guard loupeVisible != visible else { return }
+		loupeVisible = visible
+		for command in LoupeCommand.allCases where command != .toggle {
+			refresh(command)
 		}
 	}
 
-	func recordShortcut() {
-		guard let settingsWindow else { return }
-		recorder.begin(in: settingsWindow, keyboard: keyboard, save: saveShortcut)
+	func registerShortcut() {
+		for command in LoupeCommand.allCases { refresh(command) }
 	}
 
-	func saveShortcut(_ value: LoupeShortcut) -> String? {
-		if let error = activateShortcut(value) { return error }
-		preferences.shortcut = value
-		shortcutProblem = nil
+	private func refresh(_ command: LoupeCommand) {
+		let enabled = command == .toggle || loupeVisible
+		let error = enabled ? activateShortcut(preferences.shortcut(for: command), for: command) : nil
+		if !enabled || error != nil { shortcuts[command]?.unregister() }
+		shortcutProblems[command] = error
+		if command == .toggle {
+			statusItem?.button?.toolTip = shortcuts[command]?.active.map { "Zoomag — " + $0.label } ?? "Zoomag"
+		}
+	}
+
+	func recordShortcut(for command: LoupeCommand) {
+		guard let settingsWindow else { return }
+		recordingCommand = command
+		recorder.begin(in: settingsWindow, keyboard: keyboard) { [weak self] value in
+			self?.saveShortcut(value, for: command)
+		}
+	}
+
+	func saveShortcut(_ value: LoupeShortcut, for command: LoupeCommand = .toggle) -> String? {
+		if let other = LoupeCommand.allCases.first(where: { $0 != command && preferences.shortcut(for: $0) == value }) {
+			return value.label + " is assigned to “" + other.title + "”."
+		}
+		guard value.isValid, keyboard.codes[value.key] != nil else {
+			return "Choose a shortcut available on this keyboard layout."
+		}
+		if command == .toggle || loupeVisible, let error = activateShortcut(value, for: command) { return error }
+		preferences.setShortcut(value, for: command)
+		shortcutProblems[command] = nil
+		if command == .toggle { statusItem?.button?.toolTip = "Zoomag — " + value.label }
 		return nil
 	}
 
-	private func activateShortcut(_ value: LoupeShortcut) -> String? {
-		guard value.isValid, let code = keyboard.codes[value.key] else {
+	private func activateShortcut(_ value: LoupeShortcut, for command: LoupeCommand) -> String? {
+		guard let code = keyboard.codes[value.key], let shortcut = shortcuts[command] else {
 			return "Choose a shortcut available on this keyboard layout."
+		}
+		shortcut.onPress = { [weak self] in
+			guard let self else { return }
+			if recorder.isRecording {
+				if recordingCommand == command { recorder.cancel() }
+				else { recorder.reject("That shortcut is assigned to “" + command.title + "”.") }
+			} else if command == .toggle {
+				toggleLoupe()
+			} else if loupeVisible {
+				preferences.adjust(command)
+			}
 		}
 		let status = shortcut.register(value, code: code)
 		switch status {
-		case noErr:
-			activeShortcut = value
-			statusItem?.button?.toolTip = "Zoomag — " + value.label
-			return nil
+		case noErr: return nil
 		case OSStatus(eventHotKeyExistsErr):
 			return value.label + " is in use. Choose another shortcut or release it in the other app and retry."
 		default:
@@ -102,19 +131,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 	func menuNeedsUpdate(_ menu: NSMenu) {
 		menu.removeAllItems()
 		let toggle = addItem(loupe.isActive ? "Hide Loupe" : "Show Loupe", action: #selector(toggleLoupe), to: menu)
-		activeShortcut?.apply(to: toggle)
-		if shortcutProblem != nil {
+		shortcuts[.toggle]?.active?.apply(to: toggle)
+		if !shortcutProblems.isEmpty {
 			addItem("Configure Shortcut…", action: #selector(showSettings), to: menu)
 		}
 		menu.addItem(.separator())
-		let zoomMenu = NSMenu()
+		let zoomMenu = adjustmentMenu([.zoomIn, .zoomOut])
 		for value in LoupePreferences.zoomLevels {
 			let item = addItem("\(Int(value * 100))%", action: #selector(selectZoom), to: zoomMenu)
 			item.representedObject = value
 			item.state = preferences.zoom == value ? .on : .off
 		}
 		menu.addItem(withTitle: "Magnification", action: nil, keyEquivalent: "").submenu = zoomMenu
-		let sizeMenu = NSMenu()
+		let sizeMenu = adjustmentMenu([.grow, .shrink])
 		for size in LoupePreferences.sizes {
 			let item = addItem("\(size) pt", action: #selector(selectSize), to: sizeMenu)
 			item.representedObject = size
@@ -124,6 +153,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 		menu.addItem(.separator())
 		addItem("Settings…", action: #selector(showSettings), to: menu)
 		addItem("Quit Zoomag", action: #selector(quit), to: menu)
+	}
+
+	private func adjustmentMenu(_ commands: [LoupeCommand]) -> NSMenu {
+		let menu = NSMenu()
+		menu.autoenablesItems = false
+		for command in commands {
+			let item = addItem(command.title, action: #selector(adjustLoupe), to: menu)
+			item.representedObject = command.rawValue
+			item.isEnabled = loupeVisible
+			shortcuts[command]?.active?.apply(to: item)
+		}
+		menu.addItem(.separator())
+		return menu
+	}
+
+	@objc private func adjustLoupe(_ sender: NSMenuItem) {
+		guard loupeVisible, let raw = sender.representedObject as? String,
+			let command = LoupeCommand(rawValue: raw) else { return }
+		preferences.adjust(command)
 	}
 
 	@discardableResult

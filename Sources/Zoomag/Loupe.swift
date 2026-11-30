@@ -57,6 +57,14 @@ final class Loupe {
 	private var displayID: CGDirectDisplayID?
 	private var timer: Timer?
 	var isActive: Bool { timer != nil }
+	var visibilityChanged: ((Bool) -> Void)?
+
+	private func displayFrame(_ buffer: CVPixelBuffer?) {
+		let wasVisible = view.buffer != nil
+		view.buffer = buffer
+		if wasVisible != (buffer != nil) { visibilityChanged?(buffer != nil) }
+	}
+
 	var reportError: ((Error) -> Void)?
 
 	init(preferences: LoupePreferences) {
@@ -97,7 +105,7 @@ final class Loupe {
 		capture?.stop()
 		capture = nil
 		displayID = nil
-		view.buffer = nil
+		displayFrame(nil)
 		panel.orderOut(nil)
 	}
 
@@ -131,7 +139,7 @@ final class Loupe {
 		// shareable content, allowing the stream to exclude this exact window.
 		view.displayIfNeeded()
 		panel.orderFrontRegardless()
-		let capture = DisplayCapture(onFrame: { [weak self] in self?.view.buffer = $0 },
+		let capture = DisplayCapture(onFrame: { [weak self] in self?.displayFrame($0) },
 			onError: { [weak self] error in
 				self?.hide()
 				self?.displays = CaptureDisplays()

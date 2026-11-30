@@ -4,6 +4,20 @@ Zoomag is a menu bar magnifier for teaching on macOS. Point at a detail and
 press **Option+Z** (the default shortcut). The live loupe follows the pointer while you click, type
 or scroll in the underlying app. Press the same shortcut again to hide it.
 
+## Adjust the visible loupe
+
+Hold **Control + Shift + Command** and press an arrow:
+
+| Arrow | Action |
+| --- | --- |
+| ↑ / ↓ | Increase / decrease magnification |
+| → / ← | Increase / decrease the size of the loupe |
+
+Each press moves one preset. At the smallest and largest preset the value
+stays put. Zoomag releases all four shortcuts whenever the loupe disappears.
+To customize one, click its shortcut in **Settings → While the loupe is
+visible** and press your preferred combination.
+
 ## Build and install
 
 On an Apple Silicon Mac with Xcode, choose an Apple Development signing
