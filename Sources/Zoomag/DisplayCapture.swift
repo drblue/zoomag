@@ -12,6 +12,22 @@ enum CaptureError: LocalizedError {
 	}
 }
 
+/// All display filters use the same WindowServer snapshot until the display
+/// configuration changes. Crossing screens can reuse an in-flight lookup.
+@MainActor
+final class CaptureDisplays {
+	private var lookup: Task<SCShareableContent, Error>?
+
+	func content() async throws -> SCShareableContent {
+		if let lookup { return try await lookup.value }
+		let task = Task {
+			try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+		}
+		lookup = task
+		return try await task.value
+	}
+}
+
 /// One stream per activation/display. Deliver frames on the main queue so the
 /// window and its latest buffer change together when the user switches screens.
 final class DisplayCapture: NSObject, SCStreamOutput, SCStreamDelegate {
@@ -26,10 +42,10 @@ final class DisplayCapture: NSObject, SCStreamOutput, SCStreamDelegate {
 	}
 
 	@MainActor
-	func start(displayID: CGDirectDisplayID, excluding windowNumber: Int) {
+	func start(displayID: CGDirectDisplayID, excluding windowNumber: Int, displays: CaptureDisplays) {
 		startup = Task { @MainActor in
 			do {
-				let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+				let content = try await displays.content()
 				try Task.checkCancellation()
 				guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
 					throw CaptureError.displayUnavailable

@@ -15,6 +15,7 @@ private final class LoupeView: NSView {
 	var buffer: CVPixelBuffer? { didSet { needsDisplay = true } }
 	var source: CGRect = .zero
 	var displaySize: CGSize = .zero
+	var borderRect: CGRect = .zero
 
 	override func draw(_ dirtyRect: NSRect) {
 		guard let cg = NSGraphicsContext.current?.cgContext else { return }
@@ -33,7 +34,7 @@ private final class LoupeView: NSView {
 		let sy = bounds.height / pixels.height
 		let destination = CGRect(x: (crop.minX - pixels.minX) * sx, y: (crop.minY - pixels.minY) * sy,
 			width: crop.width * sx, height: crop.height * sy)
-		let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 9, yRadius: 9)
+		let outline = NSBezierPath(roundedRect: borderRect, xRadius: 9, yRadius: 9)
 		cg.saveGState()
 		outline.addClip()
 		cg.interpolationQuality = .high
@@ -51,6 +52,7 @@ final class Loupe {
 		styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
 	private let view = LoupeView()
 	private let preferences: LoupePreferences
+	private var displays = CaptureDisplays()
 	private var capture: DisplayCapture?
 	private var displayID: CGDirectDisplayID?
 	private var timer: Timer?
@@ -86,7 +88,12 @@ final class Loupe {
 		resetCapture()
 	}
 
-	func resetCapture() {
+	func displayConfigurationChanged() {
+		displays = CaptureDisplays()
+		resetCapture()
+	}
+
+	private func resetCapture() {
 		capture?.stop()
 		capture = nil
 		displayID = nil
@@ -104,7 +111,15 @@ final class Loupe {
 		let layout = LoupeLayout(display: screen.frame, pointer: pointer,
 			size: CGFloat(preferences.size), zoom: preferences.zoom)
 		if panel.frame != layout.frame { panel.setFrame(layout.frame, display: false) }
-		if view.source != layout.source || view.displaySize != screen.frame.size {
+		// Hide the section of border flush with a display edge. The last
+		// clickable pixel then stays visible, even in a rounded corner.
+		var border = CGRect(origin: .zero, size: layout.frame.size).insetBy(dx: 1, dy: 1)
+		if layout.frame.minX == screen.frame.minX { border.origin.x -= 12; border.size.width += 12 }
+		if layout.frame.minY == screen.frame.minY { border.origin.y -= 12; border.size.height += 12 }
+		if layout.frame.maxX == screen.frame.maxX { border.size.width += 12 }
+		if layout.frame.maxY == screen.frame.maxY { border.size.height += 12 }
+		if view.source != layout.source || view.displaySize != screen.frame.size || view.borderRect != border {
+			view.borderRect = border
 			view.source = layout.source
 			view.displaySize = screen.frame.size
 			view.needsDisplay = true
@@ -119,9 +134,10 @@ final class Loupe {
 		let capture = DisplayCapture(onFrame: { [weak self] in self?.view.buffer = $0 },
 			onError: { [weak self] error in
 				self?.hide()
+				self?.displays = CaptureDisplays()
 				self?.reportError?(error)
 			})
 		self.capture = capture
-		capture.start(displayID: id, excluding: panel.windowNumber)
+		capture.start(displayID: id, excluding: panel.windowNumber, displays: displays)
 	}
 }

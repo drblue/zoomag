@@ -32,18 +32,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 		loupe.reportError = { [weak self] error in
 			self?.showCaptureProblem(error.localizedDescription)
 		}
+		DistributedNotificationCenter.default().addObserver(self, selector: #selector(registerShortcut),
+			name: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil)
 		registerShortcut()
 		if shortcutProblem != nil { showSettings() }
 	}
 
-	func applicationDidChangeScreenParameters(_ notification: Notification) { loupe.resetCapture() }
+	func applicationDidChangeScreenParameters(_ notification: Notification) { loupe.displayConfigurationChanged() }
 	func applicationDidBecomeActive(_ notification: Notification) { loginStatus = SMAppService.mainApp.status }
 	func applicationWillTerminate(_ notification: Notification) {
 		loupe.hide()
+		DistributedNotificationCenter.default().removeObserver(self)
 		shortcut.unregister()
 	}
 
-	func registerShortcut() {
+	@objc func registerShortcut() {
 		let status = shortcut.register()
 		switch status {
 		case noErr: shortcutProblem = nil

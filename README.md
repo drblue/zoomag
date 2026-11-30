@@ -27,7 +27,9 @@ capture permission again after an ad hoc rebuild.
 1. Quit Zoom It if it already owns Option+Z. If Zoomag reports a conflict,
    choose **Retry Option+Z** in its settings after releasing the shortcut.
 2. Press **Option+Z** and grant Zoomag screen recording permission when macOS
-   asks. Reopen the installed app if requested, then press the shortcut again.
+   asks. If **Quit & Reopen** closes Zoomag and Finder says it is no longer
+   open, dismiss the message and launch Zoomag from Applications. Press
+   Option+Z again.
 3. Use the magnifier in the menu bar or **Settings** to change magnification
    and size. The defaults are 250% and 720 screen points. Enable **Start at Login**
    in Settings to use the shortcut after signing in.
