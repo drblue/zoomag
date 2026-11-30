@@ -6,7 +6,17 @@ or scroll in the underlying app. Press the same shortcut again to hide it.
 
 ## Build and install
 
-On an Apple Silicon Mac with Xcode and its Swift toolchain selected, run:
+On an Apple Silicon Mac with Xcode, choose an Apple Development signing
+identity for personal builds. Create it in Xcode under **Settings → Apple
+Accounts → Manage Certificates** if needed. List the identities and save the
+fingerprint of your chosen certificate in this checkout once:
+
+```sh
+security find-identity -v -p codesigning
+git config --local zoomag.signingIdentity "PASTE_CERTIFICATE_FINGERPRINT_HERE"
+```
+
+Then run:
 
 ```sh
 swift test
@@ -20,8 +30,10 @@ macOS 27.2.1.
 
 The script compiles in release mode, bundles the Finder icon, signs and
 verifies the app, and writes `build/Zoomag-<version>-arm64.zip` for transfer.
-The default ad hoc signature is suitable for a local build. macOS may
-request screen capture permission again after an update.
+Use the same signing identity and bundle identifier across updates so macOS
+can recognize Zoomag. Switching from an ad hoc build may require a new
+screen capture grant. The build stops if no identity is configured. For
+a disposable local build, explicitly set `SIGN_IDENTITY=-`.
 
 ### Distribution outside the Mac App Store
 
@@ -49,9 +61,12 @@ See [Apple’s notarization guide](https://developer.apple.com/documentation/sec
 1. Quit Zoom It if it already owns Option+Z. If Zoomag reports a conflict,
    open **Settings → Show or hide loupe** to pick another combination, or
    release the shortcut in the other app and choose **Retry Shortcut**. Click
-   the shortcut button to select modifiers and a key, then choose **Save**.
+   the shortcut button and press the desired combination. Release the key to
+   save it, or press Escape to cancel.
    The Show/Hide Loupe menu item displays the active shortcut. The choice
-   survives relaunch, and **Default** restores Option+Z when saved.
+   survives relaunch. To restore Option+Z, Control-click the shortcut button
+   and choose **Restore Default**. If macOS or another app intercepts a
+   combination before it reaches Zoomag, release it there first.
 2. Press **Option+Z** and grant Zoomag screen recording permission when macOS
    asks. If **Quit & Reopen** closes Zoomag and Finder says it is no longer
    open, dismiss the message and launch Zoomag from Applications. Press

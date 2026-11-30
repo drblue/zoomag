@@ -6,6 +6,7 @@ struct SettingsView: View {
 	@ObservedObject var app: AppDelegate
 	@ObservedObject var preferences: LoupePreferences
 	@ObservedObject var recorder: ShortcutRecorder
+	@State private var restoreError: String?
 
 	var body: some View {
 		Form {
@@ -21,11 +22,20 @@ struct SettingsView: View {
 					}
 				}
 				LabeledContent("Show or hide loupe") {
-					Button(recorder.prompt ?? app.activeShortcut?.label ?? "Set Shortcut…") { app.recordShortcut() }
+					Button(recorder.prompt ?? app.activeShortcut?.label ?? "Set Shortcut…") {
+						restoreError = nil
+						app.recordShortcut()
+					}
 						.accessibilityLabel("Change show or hide loupe shortcut")
 						.help("Click and press a shortcut. Press Escape to cancel.")
+						.contextMenu {
+							Button("Restore Default (⌥Z)") {
+								recorder.cancel()
+								restoreError = app.saveShortcut(.standard)
+							}
+						}
 				}
-				if let error = recorder.error {
+				if let error = recorder.error ?? restoreError {
 					Text(error).font(.callout)
 				} else if recorder.isRecording {
 					Text("Press Escape to cancel.").font(.callout)
