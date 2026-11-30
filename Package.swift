@@ -7,6 +7,7 @@ let package = Package(
 	targets: [
 		.target(name: "LoupeCore"),
 		.executableTarget(name: "Zoomag", dependencies: ["LoupeCore"]),
-		.testTarget(name: "LoupeCoreTests", dependencies: ["LoupeCore"])
+		.testTarget(name: "LoupeCoreTests", dependencies: ["LoupeCore"]),
+		.testTarget(name: "ZoomagTests", dependencies: ["Zoomag", "LoupeCore"])
 	]
 )

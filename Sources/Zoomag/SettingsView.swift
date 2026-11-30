@@ -6,6 +6,8 @@ struct SettingsView: View {
 	@ObservedObject var app: AppDelegate
 	@ObservedObject var preferences: LoupePreferences
 
+	@State private var editingShortcut = false
+
 	var body: some View {
 		Form {
 			Section("Loupe") {
@@ -19,10 +21,16 @@ struct SettingsView: View {
 						Text("\(size) pt").tag(size)
 					}
 				}
-				LabeledContent("Show or hide loupe", value: "⌥Z")
+				LabeledContent("Show or hide loupe") {
+					Button(app.activeShortcut?.label ?? "Set Shortcut…") { editingShortcut = true }
+						.accessibilityLabel("Change show or hide loupe shortcut")
+						.popover(isPresented: $editingShortcut) {
+							ShortcutEditor(app: app, value: preferences.shortcut)
+						}
+				}
 				if let problem = app.shortcutProblem {
 					Text(problem)
-					Button("Retry Option+Z") { app.registerShortcut() }
+					Button("Retry Shortcut") { app.registerShortcut() }
 				}
 			}
 			Section {

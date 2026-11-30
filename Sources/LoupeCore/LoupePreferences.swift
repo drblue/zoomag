@@ -7,6 +7,17 @@ public final class LoupePreferences: ObservableObject {
 
 	@Published public var zoom: Double { didSet { store.set(zoom, forKey: "zoom") } }
 	@Published public var size: Int { didSet { store.set(size, forKey: "size") } }
+	public var shortcut: LoupeShortcut {
+		get {
+			guard let data = store.data(forKey: "shortcut"),
+				let value = try? JSONDecoder().decode(LoupeShortcut.self, from: data),
+				value.isValid else { return .standard }
+			return value
+		}
+		set {
+			if newValue.isValid { store.set(try? JSONEncoder().encode(newValue), forKey: "shortcut") }
+		}
+	}
 	private let store: UserDefaults
 
 	public init(store: UserDefaults = .standard) {

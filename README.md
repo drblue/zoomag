@@ -1,8 +1,8 @@
 # Zoomag
 
 Zoomag is a menu bar magnifier for teaching on macOS. Point at a detail and
-press **Option+Z**. The live loupe follows the pointer while you click, type
-or scroll in the underlying app. Press **Option+Z** again to hide it.
+press **Option+Z** (the default shortcut). The live loupe follows the pointer while you click, type
+or scroll in the underlying app. Press the same shortcut again to hide it.
 
 ## Build and install
 
@@ -47,11 +47,15 @@ See [Apple’s notarization guide](https://developer.apple.com/documentation/sec
 ## First lesson
 
 1. Quit Zoom It if it already owns Option+Z. If Zoomag reports a conflict,
-   choose **Retry Option+Z** in its settings after releasing the shortcut.
+   open **Settings → Show or hide loupe** to pick another combination, or
+   release the shortcut in the other app and choose **Retry Shortcut**. Click
+   the shortcut button to select modifiers and a key, then choose **Save**.
+   The Show/Hide Loupe menu item displays the active shortcut. The choice
+   survives relaunch, and **Default** restores Option+Z when saved.
 2. Press **Option+Z** and grant Zoomag screen recording permission when macOS
    asks. If **Quit & Reopen** closes Zoomag and Finder says it is no longer
    open, dismiss the message and launch Zoomag from Applications. Press
-   Option+Z again.
+   your shortcut again.
 3. Use the magnifier in the menu bar or **Settings** to change magnification
    and size. The defaults are 250% and 720 screen points. Enable **Start at Login**
    in Settings to use the shortcut after signing in.

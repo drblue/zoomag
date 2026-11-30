@@ -12,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 	private var statusItem: NSStatusItem?
 	private var settingsWindow: NSWindow?
 
+	@Published private(set) var keyboard = ShortcutKeyboard()
+	@Published private(set) var activeShortcut: LoupeShortcut?
 	@Published private(set) var shortcutProblem: String?
 	@Published private(set) var captureProblem: String?
 	@Published private(set) var needsPermission = false
@@ -23,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 		self.statusItem = statusItem
 		statusItem.button?.image = NSImage(systemSymbolName: "plus.magnifyingglass",
 			accessibilityDescription: "Zoomag")
-		statusItem.button?.toolTip = "Zoomag — Option+Z"
+		statusItem.button?.toolTip = "Zoomag"
 		let menu = NSMenu()
 		menu.delegate = self
 		statusItem.menu = menu
@@ -32,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 		loupe.reportError = { [weak self] error in
 			self?.showCaptureProblem(error.localizedDescription)
 		}
-		DistributedNotificationCenter.default().addObserver(self, selector: #selector(registerShortcut),
+		DistributedNotificationCenter.default().addObserver(self, selector: #selector(keyboardDidChange(_:)),
 			name: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil)
 		registerShortcut()
 		if shortcutProblem != nil { showSettings() }
@@ -46,22 +48,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 		shortcut.unregister()
 	}
 
-	@objc func registerShortcut() {
-		let status = shortcut.register()
+	@objc private func keyboardDidChange(_ notification: Notification) {
+		keyboard = ShortcutKeyboard()
+		registerShortcut()
+	}
+
+	func registerShortcut() {
+		shortcutProblem = activateShortcut(preferences.shortcut)
+		if shortcutProblem != nil {
+			// A layout change may leave the old physical key bound to a different character.
+			shortcut.unregister()
+			activeShortcut = nil
+			statusItem?.button?.toolTip = "Zoomag"
+		}
+	}
+
+	func saveShortcut(_ value: LoupeShortcut) -> String? {
+		if let error = activateShortcut(value) { return error }
+		preferences.shortcut = value
+		shortcutProblem = nil
+		return nil
+	}
+
+	private func activateShortcut(_ value: LoupeShortcut) -> String? {
+		guard value.isValid, let code = keyboard.codes[value.key] else {
+			return "Choose a shortcut available on this keyboard layout."
+		}
+		let status = shortcut.register(value, code: code)
 		switch status {
-		case noErr: shortcutProblem = nil
+		case noErr:
+			activeShortcut = value
+			statusItem?.button?.toolTip = "Zoomag — " + value.label
+			return nil
 		case OSStatus(eventHotKeyExistsErr):
-			shortcutProblem = "Option+Z is in use. Quit Zoom It or release Option+Z in the other app, then retry."
+			return value.label + " is in use. Choose another shortcut or release it in the other app and retry."
 		default:
-			shortcutProblem = "Zoomag could not register Option+Z (error \(status)). Release the shortcut in any other app and retry."
+			return "Could not register " + value.label + " (error " + String(status) + "). Choose another shortcut or retry."
 		}
 	}
 
 	func menuNeedsUpdate(_ menu: NSMenu) {
 		menu.removeAllItems()
-		addItem(loupe.isActive ? "Hide Loupe" : "Show Loupe", action: #selector(toggleLoupe), to: menu)
+		let toggle = addItem(loupe.isActive ? "Hide Loupe" : "Show Loupe", action: #selector(toggleLoupe), to: menu)
+		activeShortcut?.apply(to: toggle)
 		if shortcutProblem != nil {
-			addItem("Resolve Option+Z Conflict…", action: #selector(showSettings), to: menu)
+			addItem("Configure Shortcut…", action: #selector(showSettings), to: menu)
 		}
 		menu.addItem(.separator())
 		let zoomMenu = NSMenu()
@@ -101,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 	@objc func toggleLoupe() {
 		if loupe.isActive { loupe.hide(); return }
 		guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
-			showCaptureProblem("Allow Zoomag to capture the teaching display in System Settings, then retry. If macOS asks, quit and reopen Zoomag.")
+			showCaptureProblem("Allow Zoomag in Screen Recording settings, then retry. If Quit & Reopen closes the app, open Zoomag from Applications to finish setup.")
 			return
 		}
 		captureProblem = nil
