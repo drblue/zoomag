@@ -1,3 +1,11 @@
+## Git workflow
+
+- Do all work on `dev` or on a short-lived feature branch based on `dev`.
+  Small, self-contained changes can go directly on `dev`. For larger changes,
+  use a feature branch and target `dev` when merging it back.
+- Always commit completed work. Keep each commit focused on one logical
+  change and write a descriptive commit message in English.
+
 ## Agent skills
 
 ### Issue tracker
