@@ -1,7 +1,7 @@
 import AppKit
 
-public struct LoupeShortcut: Codable, Equatable {
-	public struct Modifiers: OptionSet, Codable {
+public struct LoupeShortcut: Codable, Equatable, Sendable {
+	public struct Modifiers: OptionSet, Codable, Sendable {
 		public let rawValue: UInt8
 		public init(rawValue: UInt8) { self.rawValue = rawValue }
 		public static let control = Self(rawValue: 1)
@@ -30,7 +30,7 @@ public struct LoupeShortcut: Codable, Equatable {
 		return Int(value - 0xf704) + 1
 	}
 
-	public static func keyLabel(_ key: String) -> String {
+	private static func keyLabel(_ key: String) -> String {
 		if let number = functionNumber(key) { return "F\(number)" }
 		switch key {
 		case " ": return "Space"
@@ -49,7 +49,7 @@ public struct LoupeShortcut: Codable, Equatable {
 		(modifiers.contains(.command) ? "⌘" : "") + Self.keyLabel(key)
 	}
 
-	public func apply(to item: NSMenuItem) {
+	@MainActor public func apply(to item: NSMenuItem) {
 		var mask: NSEvent.ModifierFlags = []
 		if modifiers.contains(.control) { mask.insert(.control) }
 		if modifiers.contains(.option) { mask.insert(.option) }

@@ -69,6 +69,7 @@ struct SettingsView: View {
 				app.recordShortcut(for: command)
 			}
 			.accessibilityLabel("Change shortcut for " + command.title)
+			.accessibilityValue(prompt ?? value.label)
 			.help("Click and press a shortcut. Press Escape to cancel.")
 			.contextMenu {
 				Button("Restore Default (" + command.defaultShortcut.label + ")") {
@@ -79,7 +80,7 @@ struct SettingsView: View {
 		}
 		if let problem = app.shortcutProblems[command] {
 			Text(problem).font(.callout)
-			Button("Retry Shortcut") { app.registerShortcut() }
+			Button("Retry Shortcut") { app.retryShortcut(for: command) }
 		}
 	}
 }

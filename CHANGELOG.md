@@ -2,6 +2,14 @@
 
 Versions and build numbers match the app's Info.plist.
 
+## 1.3.2 (build 7)
+
+### Fixed
+
+- Settings checks for shortcut conflicts even when the loupe is hidden. A failed change keeps the previous shortcut, and Retry checks the selected command. Existing toggle bindings take priority over new adjustment defaults.
+- Capture errors during a lesson appear in the menu bar, so typing can continue in the active app. Rapid toggles and display changes let each stream finish starting before stopping it.
+- VoiceOver reads the current shortcut in Settings. Rebuilding the app replaces the entire bundle so removed resources cannot invalidate the signature.
+
 ## 1.3.1 (build 6)
 
 ### Changed

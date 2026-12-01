@@ -6,39 +6,41 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, ObservableObject {
-	private let preferences = LoupePreferences()
+	private let preferences: LoupePreferences
 	private lazy var loupe = Loupe(preferences: preferences)
 	private let shortcuts = Dictionary(uniqueKeysWithValues: LoupeCommand.allCases.map { ($0, GlobalShortcut()) })
-	private(set) var loupeVisible = false
+	private var loupeVisible = false
 	private(set) var recordingCommand: LoupeCommand = .toggle
 	let recorder = ShortcutRecorder()
 	private var statusItem: NSStatusItem?
 	private var settingsWindow: NSWindow?
 
-	@Published private(set) var keyboard = ShortcutKeyboard()
+	private var keyboard = ShortcutKeyboard()
 	@Published private(set) var shortcutProblems: [LoupeCommand: String] = [:]
 	@Published private(set) var captureProblem: String?
 	@Published private(set) var needsPermission = false
 	@Published private(set) var loginStatus = SMAppService.mainApp.status
 	@Published private(set) var loginProblem: String?
 
+	init(preferences: LoupePreferences = LoupePreferences()) {
+		self.preferences = preferences
+	}
+
 	func applicationDidFinishLaunching(_ notification: Notification) {
 		let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 		self.statusItem = statusItem
-		statusItem.button?.image = NSImage(systemSymbolName: "plus.magnifyingglass",
-			accessibilityDescription: "Zoomag")
-		statusItem.button?.toolTip = "Zoomag"
+		updateStatusButton()
 		let menu = NSMenu()
 		menu.delegate = self
 		statusItem.menu = menu
 
 		loupe.visibilityChanged = { [weak self] in self?.setLoupeVisible($0) }
 		loupe.reportError = { [weak self] error in
-			self?.showCaptureProblem(error.localizedDescription)
+			self?.reportCaptureProblem(error.localizedDescription)
 		}
 		DistributedNotificationCenter.default().addObserver(self, selector: #selector(keyboardDidChange(_:)),
 			name: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil)
-		registerShortcut()
+		refreshShortcuts()
 		if shortcutProblems[.toggle] != nil { showSettings() }
 	}
 
@@ -56,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 		// Two logical shortcuts can swap physical keys when the layout changes.
 		for shortcut in shortcuts.values { shortcut.unregister() }
 		keyboard = ShortcutKeyboard()
-		registerShortcut()
+		refreshShortcuts()
 	}
 
 	func setLoupeVisible(_ visible: Bool) {
@@ -67,18 +69,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 		}
 	}
 
-	func registerShortcut() {
+	func refreshShortcuts() {
 		for command in LoupeCommand.allCases { refresh(command) }
 	}
 
 	private func refresh(_ command: LoupeCommand) {
-		let enabled = command == .toggle || loupeVisible
-		let error = enabled ? activateShortcut(preferences.shortcut(for: command), for: command) : nil
-		if !enabled || error != nil { shortcuts[command]?.unregister() }
-		shortcutProblems[command] = error
-		if command == .toggle {
-			statusItem?.button?.toolTip = shortcuts[command]?.active.map { "Zoomag — " + $0.label } ?? "Zoomag"
+		guard command == .toggle || loupeVisible else {
+			shortcuts[command]?.unregister()
+			return
 		}
+		retryShortcut(for: command)
+	}
+
+	func retryShortcut(for command: LoupeCommand) {
+		let value = preferences.shortcut(for: command)
+		shortcutProblems[command] = registerOrCheck(value, for: command)
+		updateStatusButton()
+	}
+
+	private func updateStatusButton() {
+		guard let button = statusItem?.button else { return }
+		let warning = captureProblem ?? LoupeCommand.allCases.compactMap { shortcutProblems[$0] }.first
+		button.image = NSImage(systemSymbolName: warning == nil ? "plus.magnifyingglass" : "exclamationmark.triangle",
+			accessibilityDescription: warning.map { "Zoomag: " + $0 } ?? "Zoomag")
+		button.toolTip = warning ?? shortcuts[.toggle]?.active.map { "Zoomag — " + $0.label } ?? "Zoomag"
 	}
 
 	func recordShortcut(for command: LoupeCommand) {
@@ -89,22 +103,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 		}
 	}
 
-	func saveShortcut(_ value: LoupeShortcut, for command: LoupeCommand = .toggle) -> String? {
+	func saveShortcut(_ value: LoupeShortcut, for command: LoupeCommand) -> String? {
 		if let other = LoupeCommand.allCases.first(where: { $0 != command && preferences.shortcut(for: $0) == value }) {
 			return value.label + " is assigned to “" + other.title + "”."
 		}
-		guard value.isValid, keyboard.codes[value.key] != nil else {
-			return "Choose a shortcut available on this keyboard layout."
-		}
-		if command == .toggle || loupeVisible, let error = activateShortcut(value, for: command) { return error }
+		if let error = registerOrCheck(value, for: command) { return error }
 		preferences.setShortcut(value, for: command)
 		shortcutProblems[command] = nil
-		if command == .toggle { statusItem?.button?.toolTip = "Zoomag — " + value.label }
+		// An older installation can already use an adjustment default for its toggle.
+		// Once that toggle changes, retry any previously blocked adjustment.
+		for other in LoupeCommand.allCases where other != command && shortcutProblems[other] != nil {
+			retryShortcut(for: other)
+		}
+		updateStatusButton()
 		return nil
 	}
 
-	private func activateShortcut(_ value: LoupeShortcut, for command: LoupeCommand) -> String? {
-		guard let code = keyboard.codes[value.key], let shortcut = shortcuts[command] else {
+	private func registerOrCheck(_ value: LoupeShortcut, for command: LoupeCommand) -> String? {
+		if command != .toggle && preferences.shortcut(for: .toggle) == value {
+			return value.label + " is assigned to “" + LoupeCommand.toggle.title + "”."
+		}
+		guard value.isValid, let code = keyboard.codes[value.key], let shortcut = shortcuts[command] else {
 			return "Choose a shortcut available on this keyboard layout."
 		}
 		shortcut.onPress = { [weak self] in
@@ -118,6 +137,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 				preferences.adjust(command)
 			}
 		}
+		// Probe a dormant binding without leaving it registered outside a lesson.
+		defer { if command != .toggle && !loupeVisible { shortcut.unregister() } }
 		let status = shortcut.register(value, code: code)
 		switch status {
 		case noErr: return nil
@@ -132,6 +153,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 		menu.removeAllItems()
 		let toggle = addItem(loupe.isActive ? "Hide Loupe" : "Show Loupe", action: #selector(toggleLoupe), to: menu)
 		shortcuts[.toggle]?.active?.apply(to: toggle)
+		if captureProblem != nil {
+			addItem("Screen Capture Settings…", action: #selector(showSettings), to: menu)
+		}
 		if !shortcutProblems.isEmpty {
 			addItem("Configure Shortcut…", action: #selector(showSettings), to: menu)
 		}
@@ -192,18 +216,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 	@objc func toggleLoupe() {
 		if loupe.isActive { loupe.hide(); return }
 		guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
-			showCaptureProblem("Allow Zoomag in Screen Recording settings, then retry. If Quit & Reopen closes the app, open Zoomag from Applications to finish setup.")
+			reportCaptureProblem("Allow Zoomag in Screen Recording settings, then retry. If Quit & Reopen closes the app, open Zoomag from Applications to finish setup.")
+			showSettings()
 			return
 		}
 		captureProblem = nil
 		needsPermission = false
+		updateStatusButton()
 		loupe.show()
 	}
 
-	private func showCaptureProblem(_ message: String) {
+	func reportCaptureProblem(_ message: String) {
 		needsPermission = !CGPreflightScreenCaptureAccess()
 		captureProblem = message
-		showSettings()
+		updateStatusButton()
 	}
 
 	func openPrivacySettings() {
@@ -235,7 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 			settingsWindow = window
 		}
 		loginStatus = SMAppService.mainApp.status
-		NSApp.activate(ignoringOtherApps: true)
+		NSApp.activate()
 		settingsWindow?.makeKeyAndOrderFront(nil)
 	}
 

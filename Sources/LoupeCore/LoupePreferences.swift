@@ -7,10 +7,6 @@ public final class LoupePreferences: ObservableObject {
 
 	@Published public var zoom: Double { didSet { store.set(zoom, forKey: "zoom") } }
 	@Published public var size: Int { didSet { store.set(size, forKey: "size") } }
-	public var shortcut: LoupeShortcut {
-		get { shortcut(for: .toggle) }
-		set { setShortcut(newValue, for: .toggle) }
-	}
 
 	private func storageKey(for command: LoupeCommand) -> String {
 		command == .toggle ? "shortcut" : "shortcut." + command.rawValue

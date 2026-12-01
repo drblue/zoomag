@@ -1,5 +1,6 @@
 import AppKit
-import ScreenCaptureKit
+// ScreenCaptureKit predates Swift concurrency. Stream state and frames stay on the main actor.
+@preconcurrency import ScreenCaptureKit
 
 enum CaptureError: LocalizedError {
 	case displayUnavailable, loupeUnavailable
@@ -30,6 +31,7 @@ final class CaptureDisplays {
 
 /// One stream per activation/display. Deliver frames on the main queue so the
 /// window and its latest buffer change together when the user switches screens.
+@MainActor
 final class DisplayCapture: NSObject, SCStreamOutput, SCStreamDelegate {
 	private var stream: SCStream?
 	private var startup: Task<Void, Never>?
@@ -41,7 +43,6 @@ final class DisplayCapture: NSObject, SCStreamOutput, SCStreamDelegate {
 		self.onError = onError
 	}
 
-	@MainActor
 	func start(displayID: CGDirectDisplayID, excluding windowNumber: Int, displays: CaptureDisplays) {
 		startup = Task { @MainActor in
 			do {
@@ -58,7 +59,6 @@ final class DisplayCapture: NSObject, SCStreamOutput, SCStreamDelegate {
 				} else {
 					throw CaptureError.loupeUnavailable
 				}
-				if #available(macOS 14.2, *) { filter.includeMenuBar = true }
 				let config = SCStreamConfiguration()
 				let scale = CGFloat(filter.pointPixelScale)
 				config.width = Int((filter.contentRect.width * scale).rounded())
@@ -70,41 +70,50 @@ final class DisplayCapture: NSObject, SCStreamOutput, SCStreamDelegate {
 				try candidate.addStreamOutput(self, type: .screen, sampleHandlerQueue: .main)
 				stream = candidate
 				try await candidate.startCapture()
-				if Task.isCancelled { try? await candidate.stopCapture() }
 			} catch {
 				if !Task.isCancelled { onError(error) }
 			}
 		}
 	}
 
-	@MainActor
 	func stop() {
-		startup?.cancel()
+		let starting = startup
+		starting?.cancel()
 		startup = nil
 		if let stream {
 			self.stream = nil
-			Task { try? await stream.stopCapture() }
+			Task {
+				// Stop exactly once, after any in-flight start has finished.
+				await starting?.value
+				try? await stream.stopCapture()
+			}
 		}
 	}
 
-	func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
+	nonisolated func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
+		guard sample.isValid,
+			let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false)
+				as? [[SCStreamFrameInfo: Any]],
+			let raw = attachments.first?[.status] as? Int,
+			let status = SCFrameStatus(rawValue: raw) else { return }
+		// Core Video buffers lack Sendable conformance. This callback and the view
+		// both run on .main; assumeIsolated enforces that without enqueueing the buffer.
+		nonisolated(unsafe) let image = sample.imageBuffer
 		MainActor.assumeIsolated {
-			guard stream === self.stream, sample.isValid,
-				let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false)
-					as? [[SCStreamFrameInfo: Any]],
-				let raw = attachments.first?[.status] as? Int,
-				let status = SCFrameStatus(rawValue: raw) else { return }
+			guard stream === self.stream else { return }
 			switch status {
-			case .complete: onFrame(sample.imageBuffer)
-			case .blank, .suspended: onFrame(nil)
+			case .started, .complete:
+				if let image { onFrame(image) }
+			case .blank, .suspended, .stopped: onFrame(nil)
 			default: break
 			}
 		}
 	}
 
-	func stream(_ stream: SCStream, didStopWithError error: Error) {
+	nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {
+		let id = ObjectIdentifier(stream)
 		Task { @MainActor in
-			if stream === self.stream { onError(error) }
+			if let stream = self.stream, id == ObjectIdentifier(stream) { onError(error) }
 		}
 	}
 }

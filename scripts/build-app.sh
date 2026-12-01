@@ -29,7 +29,7 @@ codesign --verify --strict "$app"
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
 archive="Zoomag-$version-arm64.zip"
 ditto -c -k --keepParent "$app" "$staging/$archive"
-ditto "$app" build/Zoomag.app
+swift scripts/publish-app.swift "$app" build/Zoomag.app
 codesign --verify --strict build/Zoomag.app
 mv "$staging/$archive" "build/$archive"
 printf 'Built %s/build/Zoomag.app\nPackaged %s/build/%s\n' "$PWD" "$PWD" "$archive"

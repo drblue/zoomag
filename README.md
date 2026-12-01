@@ -40,8 +40,9 @@ swift test
 ```
 
 Copy `build/Zoomag.app` to Applications and open that copy. The bundle runs
-independently of the checkout and can be copied to another compatible Apple
-Silicon Mac. The build targets macOS 14 or later. The teaching setup targets
+independently of the checkout. For copies downloaded on another Mac,
+Gatekeeper may require approval for an Apple Development build. The Developer ID
+and notarization steps below cover distribution to others. The build targets macOS 14 or later. The teaching setup targets
 macOS 27.2.1.
 
 The script compiles in release mode, bundles the Finder icon, signs and

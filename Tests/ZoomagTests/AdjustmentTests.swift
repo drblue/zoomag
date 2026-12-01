@@ -36,19 +36,25 @@ final class AdjustmentTests: XCTestCase {
 		preferences.setShortcut(chosen, for: .grow)
 		let restored = LoupePreferences(store: store)
 		XCTAssertEqual(restored.shortcut(for: .grow), chosen)
-		XCTAssertEqual(restored.shortcut, .standard)
+		XCTAssertEqual(restored.shortcut(for: .toggle), .standard)
 		XCTAssertEqual(restored.shortcut(for: .shrink), LoupeCommand.shrink.defaultShortcut)
+	}
+
+	// Leave the user's live teaching shortcuts available while running these tests.
+	private var testBindings: [(LoupeCommand, LoupeShortcut)] {
+		zip([LoupeCommand.grow, .shrink, .zoomIn, .zoomOut], 0xf710...0xf713).map { command, scalar in
+			(command, LoupeShortcut(key: String(UnicodeScalar(scalar)!), modifiers: [.control, .option, .shift, .command]))
+		}
 	}
 
 	func testNativeHotKeyEventsReachOnlyTheirOwnHandler() throws {
 		_ = NSApplication.shared
 		let keyboard = ShortcutKeyboard()
-		let commands: [LoupeCommand] = [.grow, .shrink, .zoomIn, .zoomOut]
-		let bindings = commands.map { _ in GlobalShortcut() }
+		let shortcuts = testBindings
+		let bindings = shortcuts.map { _ in GlobalShortcut() }
 		defer { bindings.forEach { $0.unregister() } }
 		var received: [LoupeCommand] = []
-		for (command, binding) in zip(commands, bindings) {
-			let value = command.defaultShortcut
+		for ((command, value), binding) in zip(shortcuts, bindings) {
 			let code = try XCTUnwrap(keyboard.codes[value.key])
 			XCTAssertEqual(binding.register(value, code: code), noErr)
 			binding.onPress = { received.append(command) }
@@ -65,12 +71,19 @@ final class AdjustmentTests: XCTestCase {
 				ReleaseEvent(keyEvent)
 			}
 		}
-		XCTAssertEqual(received, commands)
+		XCTAssertEqual(received, shortcuts.map { $0.0 })
 	}
 
 	func testVisibilityAcquiresAndReleasesAllFourBindings() throws {
 		_ = NSApplication.shared
-		let app = AppDelegate()
+		let suite = "ZoomagTests." + UUID().uuidString
+		let store = try XCTUnwrap(UserDefaults(suiteName: suite))
+		defer { store.removePersistentDomain(forName: suite) }
+		let preferences = LoupePreferences(store: store)
+		let shortcuts = testBindings
+		for (command, value) in shortcuts { preferences.setShortcut(value, for: command) }
+		let keyboard = ShortcutKeyboard()
+		let app = AppDelegate(preferences: preferences)
 		let probe = GlobalShortcut()
 		defer {
 			app.setLoupeVisible(false)
@@ -78,9 +91,8 @@ final class AdjustmentTests: XCTestCase {
 		}
 		for visible in [false, true, false, true, false] {
 			app.setLoupeVisible(visible)
-			for command in [LoupeCommand.zoomIn, .zoomOut, .grow, .shrink] {
-				let value = LoupePreferences().shortcut(for: command)
-				let code = try XCTUnwrap(app.keyboard.codes[value.key])
+			for (command, value) in shortcuts {
+				let code = try XCTUnwrap(keyboard.codes[value.key])
 				XCTAssertEqual(probe.register(value, code: code) == noErr, !visible, command.title)
 				probe.unregister()
 			}
