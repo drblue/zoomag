@@ -7,6 +7,8 @@
   change and write a descriptive commit message in English.
 - Publish each branch to GitHub with an upstream and push completed commits
   throughout the work.
+- Record user-visible additions, changes and fixes in `CHANGELOG.md` under
+  the matching app version and build number when making the change.
 
 ## Agent skills
 
