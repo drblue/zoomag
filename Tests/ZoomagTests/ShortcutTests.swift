@@ -82,14 +82,16 @@ final class ShortcutTests: XCTestCase {
 	}
 
 	@MainActor
-	func testExistingToggleTakesPriorityOverNewAdjustmentDefault() throws {
+	func testExistingToggleTakesPriorityOverDuplicateAdjustment() throws {
 		_ = NSApplication.shared
 		let suite = "ZoomagTests." + UUID().uuidString
 		let store = try XCTUnwrap(UserDefaults(suiteName: suite))
 		defer { store.removePersistentDomain(forName: suite) }
 		let preferences = LoupePreferences(store: store)
-		let oldToggle = LoupeCommand.grow.defaultShortcut
+		// Exercise migration precedence without reserving the installed app's default arrows.
+		let oldToggle = LoupeShortcut(key: "\u{f716}", modifiers: [.control, .option, .shift, .command])
 		preferences.setShortcut(oldToggle, for: .toggle)
+		preferences.setShortcut(oldToggle, for: .grow)
 		let app = AppDelegate(preferences: preferences)
 		defer { app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
 		app.retryShortcut(for: .toggle)
