@@ -5,6 +5,8 @@
   use a feature branch and target `dev` when merging it back.
 - Always commit completed work. Keep each commit focused on one logical
   change and write a descriptive commit message in English.
+- Publish each branch to GitHub with an upstream and push completed commits
+  throughout the work.
 
 ## Agent skills
 
