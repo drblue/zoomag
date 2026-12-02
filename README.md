@@ -15,8 +15,15 @@ Hold **Control + Shift + Command** and press an arrow:
 | ↑ / ↓ | Increase / decrease magnification |
 | → / ← | Increase / decrease the size of the loupe |
 
-Each press moves one preset. At the smallest and largest preset the value
-stays put. Zoomag releases all four shortcuts whenever the loupe disappears.
+Hold **Control + Option + Shift** and press **← / →** to change width or
+**↓ / ↑** to change height by 40 screen points. This changes only the chosen
+dimension and selects **Custom**. Choose **Aspect Ratio → Match Display** to
+follow the display under the pointer again. The same menu offers 1:1, 4:3,
+16:9, 21:9 and 32:9. Zoomag remembers the selection after relaunch.
+
+Size presets set the longest side and preserve the selected proportions.
+Each overall size or magnification adjustment moves one preset. At the smallest and largest preset the value
+stays put. Zoomag releases the adjustment shortcuts whenever the loupe disappears.
 To customize one, click its shortcut in **Settings → While the loupe is
 visible** and press your preferred combination.
 

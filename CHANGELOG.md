@@ -2,6 +2,13 @@
 
 Versions and build numbers match the app's Info.plist.
 
+## 1.4.0 (build 8)
+
+### Added
+
+- The loupe follows the aspect ratio of the display under the pointer by default. Choose Match Display, 1:1, 4:3, 16:9, 21:9 or 32:9 in the menu bar or Settings. Existing size preferences set the longest side.
+- While the loupe is visible, Control–Option–Shift and an arrow adjust its width or height independently. Zoomag remembers the custom proportions. Each shortcut can be changed in Settings.
+
 ## 1.3.2 (build 7)
 
 Apple Silicon release built from `8385ea4` and signed with Apple Development on 2026-12-02.

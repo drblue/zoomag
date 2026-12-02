@@ -16,9 +16,14 @@ struct SettingsView: View {
 						Text("\(Int(zoom * 100))%").tag(zoom)
 					}
 				}
-				Picker("Size", selection: $preferences.size) {
-					ForEach(LoupePreferences.sizes, id: \.self) { size in
-						Text("\(size) pt").tag(size)
+				Picker("Longest Side", selection: $preferences.dimensions.longSide) {
+					ForEach(preferences.sizeChoices, id: \.self) { size in
+						Text("\(size.formatted(.number.precision(.fractionLength(0...1)))) pt").tag(size)
+					}
+				}
+				Picker("Aspect Ratio", selection: $preferences.dimensions.aspect) {
+					ForEach(preferences.aspectChoices, id: \.self) { aspect in
+						Text(aspect.title).tag(aspect)
 					}
 				}
 				shortcutRow(.toggle)
@@ -55,8 +60,7 @@ struct SettingsView: View {
 			}
 		}
 		.formStyle(.grouped)
-		.frame(width: 420)
-		.fixedSize(horizontal: false, vertical: true)
+		.frame(width: 440, height: 520)
 	}
 
 	@ViewBuilder

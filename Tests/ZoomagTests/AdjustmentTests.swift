@@ -11,19 +11,20 @@ final class AdjustmentTests: XCTestCase {
 		let store = try XCTUnwrap(UserDefaults(suiteName: suite))
 		defer { store.removePersistentDomain(forName: suite) }
 		let preferences = LoupePreferences(store: store)
-		preferences.adjust(.zoomIn)
+		let display = CGSize(width: 1920, height: 1080)
+		preferences.adjust(.zoomIn, on: display)
 		XCTAssertEqual(preferences.zoom, 3)
-		XCTAssertEqual(preferences.size, 720)
-		preferences.adjust(.shrink)
-		XCTAssertEqual(preferences.size, 600)
+		XCTAssertEqual(preferences.dimensions.longSide, 720)
+		preferences.adjust(.shrink, on: display)
+		XCTAssertEqual(preferences.dimensions.longSide, 600)
 		for _ in 0..<20 {
-			preferences.adjust(.zoomOut)
-			preferences.adjust(.grow)
+			preferences.adjust(.zoomOut, on: display)
+			preferences.adjust(.grow, on: display)
 		}
 		XCTAssertEqual(preferences.zoom, 1)
-		XCTAssertEqual(preferences.size, 1200)
+		XCTAssertEqual(preferences.dimensions.longSide, 1200)
 		let restored = LoupePreferences(store: store)
-		XCTAssertEqual(restored.size, 1200)
+		XCTAssertEqual(restored.dimensions.longSide, 1200)
 		XCTAssertEqual(restored.zoom, 1)
 	}
 
@@ -40,9 +41,30 @@ final class AdjustmentTests: XCTestCase {
 		XCTAssertEqual(restored.shortcut(for: .shrink), LoupeCommand.shrink.defaultShortcut)
 	}
 
+	func testMenuSelectsFixedRatioAndRestoresMatchDisplay() throws {
+		_ = NSApplication.shared
+		let suite = "ZoomagTests." + UUID().uuidString
+		let store = try XCTUnwrap(UserDefaults(suiteName: suite))
+		defer { store.removePersistentDomain(forName: suite) }
+		let preferences = LoupePreferences(store: store)
+		let app = AppDelegate(preferences: preferences)
+		let menu = NSMenu()
+		for desired in [LoupeAspect.thirtyTwoNine, .screen] {
+			app.menuNeedsUpdate(menu)
+			let ratios = try XCTUnwrap(menu.item(withTitle: "Aspect Ratio")?.submenu)
+			let checked = try XCTUnwrap(ratios.item(withTitle: preferences.dimensions.aspect.title))
+			XCTAssertEqual(checked.state, .on)
+			let index = ratios.indexOfItem(withTitle: desired.title)
+			XCTAssertGreaterThanOrEqual(index, 0)
+			guard index >= 0 else { return }
+			ratios.performActionForItem(at: index)
+			XCTAssertEqual(preferences.dimensions.aspect, desired)
+		}
+	}
+
 	// Leave the user's live teaching shortcuts available while running these tests.
 	private var testBindings: [(LoupeCommand, LoupeShortcut)] {
-		zip([LoupeCommand.grow, .shrink, .zoomIn, .zoomOut], 0xf710...0xf713).map { command, scalar in
+		zip(LoupeCommand.allCases.filter { $0 != .toggle }, 0xf70c...0xf713).map { command, scalar in
 			(command, LoupeShortcut(key: String(UnicodeScalar(scalar)!), modifiers: [.control, .option, .shift, .command]))
 		}
 	}
@@ -74,7 +96,7 @@ final class AdjustmentTests: XCTestCase {
 		XCTAssertEqual(received, shortcuts.map { $0.0 })
 	}
 
-	func testVisibilityAcquiresAndReleasesAllFourBindings() throws {
+	func testVisibilityAcquiresAndReleasesAllAdjustmentBindings() throws {
 		_ = NSApplication.shared
 		let suite = "ZoomagTests." + UUID().uuidString
 		let store = try XCTUnwrap(UserDefaults(suiteName: suite))

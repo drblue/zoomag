@@ -134,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 			} else if command == .toggle {
 				toggleLoupe()
 			} else if loupeVisible {
-				preferences.adjust(command)
+				loupe.adjust(command)
 			}
 		}
 		// Probe a dormant binding without leaving it registered outside a lesson.
@@ -168,12 +168,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 		}
 		menu.addItem(withTitle: "Magnification", action: nil, keyEquivalent: "").submenu = zoomMenu
 		let sizeMenu = adjustmentMenu([.grow, .shrink])
-		for size in LoupePreferences.sizes {
-			let item = addItem("\(size) pt", action: #selector(selectSize), to: sizeMenu)
+		for size in preferences.sizeChoices {
+			let item = addItem("\(size.formatted(.number.precision(.fractionLength(0...1)))) pt", action: #selector(selectSize), to: sizeMenu)
 			item.representedObject = size
-			item.state = preferences.size == size ? .on : .off
+			item.state = preferences.dimensions.longSide == size ? .on : .off
 		}
 		menu.addItem(withTitle: "Loupe Size", action: nil, keyEquivalent: "").submenu = sizeMenu
+		let aspectMenu = adjustmentMenu([.widen, .narrow, .taller, .shorter])
+		for aspect in preferences.aspectChoices {
+			let item = addItem(aspect.title, action: #selector(selectAspect), to: aspectMenu)
+			item.representedObject = aspect
+			item.state = preferences.dimensions.aspect == aspect ? .on : .off
+		}
+		menu.addItem(withTitle: "Aspect Ratio", action: nil, keyEquivalent: "").submenu = aspectMenu
 		menu.addItem(.separator())
 		addItem("Settings…", action: #selector(showSettings), to: menu)
 		addItem("Quit Zoomag", action: #selector(quit), to: menu)
@@ -195,7 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 	@objc private func adjustLoupe(_ sender: NSMenuItem) {
 		guard loupeVisible, let raw = sender.representedObject as? String,
 			let command = LoupeCommand(rawValue: raw) else { return }
-		preferences.adjust(command)
+		loupe.adjust(command)
 	}
 
 	@discardableResult
@@ -210,7 +217,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Observ
 	}
 
 	@objc private func selectSize(_ sender: NSMenuItem) {
-		if let size = sender.representedObject as? Int { preferences.size = size }
+		if let size = sender.representedObject as? Double { preferences.dimensions.longSide = size }
+	}
+
+	@objc private func selectAspect(_ sender: NSMenuItem) {
+		if let aspect = sender.representedObject as? LoupeAspect { preferences.dimensions.aspect = aspect }
 	}
 
 	@objc func toggleLoupe() {

@@ -108,15 +108,24 @@ final class Loupe {
 		panel.orderOut(nil)
 	}
 
+	func adjust(_ command: LoupeCommand) {
+		guard let screen = Self.screen(at: NSEvent.mouseLocation) else { return }
+		preferences.adjust(command, on: screen.frame.size)
+	}
+
+	private static func screen(at pointer: CGPoint) -> NSScreen? {
+		NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) }
+	}
+
 	private func trackPointer() {
 		let pointer = NSEvent.mouseLocation
-		guard let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }),
+		guard let screen = Self.screen(at: pointer),
 			let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else {
 			if displayID != nil { resetCapture() }
 			return
 		}
 		let layout = LoupeLayout(display: screen.frame, pointer: pointer,
-			size: CGFloat(preferences.size), zoom: preferences.zoom)
+			dimensions: preferences.dimensions, zoom: preferences.zoom)
 		if panel.frame != layout.frame { panel.setFrame(layout.frame, display: false) }
 		let border = LoupeBorder(frame: layout.frame, display: screen.frame)
 		if view.source != layout.source || view.displaySize != screen.frame.size || view.border != border {

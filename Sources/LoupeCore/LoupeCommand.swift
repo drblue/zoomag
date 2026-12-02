@@ -1,7 +1,7 @@
 import Foundation
 
 public enum LoupeCommand: String, CaseIterable {
-	case toggle, zoomIn, zoomOut, grow, shrink
+	case toggle, zoomIn, zoomOut, grow, shrink, widen, narrow, taller, shorter
 
 	public var title: String {
 		switch self {
@@ -10,6 +10,10 @@ public enum LoupeCommand: String, CaseIterable {
 		case .zoomOut: return "Decrease Magnification"
 		case .grow: return "Increase Loupe Size"
 		case .shrink: return "Decrease Loupe Size"
+		case .widen: return "Increase Width"
+		case .narrow: return "Decrease Width"
+		case .taller: return "Increase Height"
+		case .shorter: return "Decrease Height"
 		}
 	}
 
@@ -17,11 +21,16 @@ public enum LoupeCommand: String, CaseIterable {
 		let arrow: String
 		switch self {
 		case .toggle: return .standard
-		case .zoomIn: arrow = "\u{f700}"
-		case .zoomOut: arrow = "\u{f701}"
-		case .grow: arrow = "\u{f703}"
-		case .shrink: arrow = "\u{f702}"
+		case .zoomIn, .taller: arrow = "\u{f700}"
+		case .zoomOut, .shorter: arrow = "\u{f701}"
+		case .grow, .widen: arrow = "\u{f703}"
+		case .shrink, .narrow: arrow = "\u{f702}"
 		}
-		return LoupeShortcut(key: arrow, modifiers: [.control, .shift, .command])
+		switch self {
+		case .widen, .narrow, .taller, .shorter:
+			return LoupeShortcut(key: arrow, modifiers: [.control, .option, .shift])
+		default:
+			return LoupeShortcut(key: arrow, modifiers: [.control, .shift, .command])
+		}
 	}
 }
