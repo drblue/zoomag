@@ -4,6 +4,8 @@ Versions and build numbers match the app's Info.plist.
 
 ## 1.3.2 (build 7)
 
+Apple Silicon release built from `8385ea4` and signed with Apple Development on 2026-12-02.
+
 ### Fixed
 
 - Settings checks for shortcut conflicts even when the loupe is hidden. A failed change keeps the previous shortcut, and Retry checks the selected command. Existing toggle bindings take priority over new adjustment defaults.
